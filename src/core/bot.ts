@@ -39,7 +39,7 @@ bot.telegram.setMyCommands([
 ]);
 
 // Set chat menu button
-bot.telegram.setChatMenuButton({ type: 'commands' });
+bot.telegram.setChatMenuButton();
 
 // Start command
 bot.start(async (ctx) => {
@@ -103,14 +103,14 @@ bot.on('contact', async (ctx) => {
 
 // Handle callback queries
 bot.on('callback_query', async (ctx) => {
-  const callbackData = ctx.callbackQuery.data;
+  const callbackData = ctx.callbackQuery?.data;
   
-  if (callbackData.startsWith('day:')) {
+  if (callbackData && callbackData.startsWith('day:')) {
     const dateStr = callbackData.split(':')[1];
     ctx.session.selectedDate = dateStr;
     ctx.session.state = 'pick_time';
     await showAvailableTimesForDay(ctx, dateStr);
-  } else if (callbackData.startsWith('time:')) {
+  } else if (callbackData && callbackData.startsWith('time:')) {
     const timeStr = callbackData.split(':')[1];
     ctx.session.selectedTime = timeStr;
     ctx.session.state = 'awaiting_contact';
@@ -122,12 +122,12 @@ bot.on('callback_query', async (ctx) => {
     
     // Store the message ID for later editing
     ctx.session.contactMsgId = contactMsg.message_id;
-  } else if (callbackData.startsWith('use_username')) {
+  } else if (callbackData && callbackData.startsWith('use_username')) {
     if (ctx.from?.username) {
       ctx.session.contact = {
         type: 'username',
         value: '@' + ctx.from.username,
-        fullName: `${ctx.from.first_name}${ctx.from.last_name ? ' ' + ctx.from.last_name : ''}`
+        fullName: `${ctx.from?.first_name}${ctx.from?.last_name ? ' ' + ctx.from?.last_name : ''}`
       };
       
       // Edit the contact message
@@ -138,33 +138,33 @@ bot.on('callback_query', async (ctx) => {
       // Move to car selection
       await showCarSelection(ctx);
     }
-  } else if (callbackData.startsWith('enter_contact')) {
+  } else if (callbackData && callbackData.startsWith('enter_contact')) {
     ctx.session.state = 'awaiting_manual_contact';
     await ctx.editMessageText('Введите ваш контакт для связи:');
-  } else if (callbackData.startsWith('confirm_booking')) {
+  } else if (callbackData && callbackData.startsWith('confirm_booking')) {
     await confirmBooking(ctx);
-  } else if (callbackData.startsWith('cancel_booking')) {
+  } else if (callbackData && callbackData.startsWith('cancel_booking')) {
     ctx.session.state = 'main';
     await upsertLive(ctx, 'Главное меню\nВыберите действие:', getMainMenuKeyboard());
-  } else if (callbackData.startsWith('back_to_menu')) {
+  } else if (callbackData && callbackData.startsWith('back_to_menu')) {
     ctx.session.state = 'main';
     await upsertLive(ctx, 'Главное меню\nВыберите действие:', getMainMenuKeyboard());
-  } else if (callbackData.startsWith('back_to_days')) {
+  } else if (callbackData && callbackData.startsWith('back_to_days')) {
     ctx.session.state = 'pick_day';
     await showAvailableDays(ctx);
-  } else if (callbackData.startsWith('prev_week')) {
+  } else if (callbackData && callbackData.startsWith('prev_week')) {
     ctx.session.currentWeekOffset = (ctx.session.currentWeekOffset || 0) - 7;
     await showAvailableDays(ctx);
-  } else if (callbackData.startsWith('next_week')) {
+  } else if (callbackData && callbackData.startsWith('next_week')) {
     ctx.session.currentWeekOffset = (ctx.session.currentWeekOffset || 0) + 7;
     await showAvailableDays(ctx);
-  } else if (callbackData.startsWith('add_car')) {
+  } else if (callbackData && callbackData.startsWith('add_car')) {
     await showAddCarForm(ctx);
-  } else if (callbackData.startsWith('delete_car')) {
+  } else if (callbackData && callbackData.startsWith('delete_car')) {
     await showDeleteCarForm(ctx);
-  } else if (callbackData.startsWith('choose_car')) {
+  } else if (callbackData && callbackData.startsWith('choose_car')) {
     await showChooseCarForm(ctx);
-  } else if (callbackData.startsWith('select_car:')) {
+  } else if (callbackData && callbackData.startsWith('select_car:')) {
     const carId = callbackData.split(':')[1];
     ctx.session.selectedCar = carId;
     
@@ -178,13 +178,13 @@ bot.on('callback_query', async (ctx) => {
       // Show request message
       await showRequestMessage(ctx);
     }
-  } else if (callbackData.startsWith('skip_request')) {
+  } else if (callbackData && callbackData.startsWith('skip_request')) {
     ctx.session.summary = 'Запрос не предоставлен';
     await showConfirmation(ctx);
-  } else if (callbackData.startsWith('change_time')) {
+  } else if (callbackData && callbackData.startsWith('change_time')) {
     ctx.session.state = 'pick_day';
     await showAvailableDays(ctx);
-  } else if (callbackData.startsWith('cancel_my_booking')) {
+  } else if (callbackData && callbackData.startsWith('cancel_my_booking')) {
     // Need to temporarily store the callback data in session so the cancelBooking function can access it
     // The cancelBooking function will extract the booking ID from the callback data
     await cancelBooking(ctx);
@@ -269,10 +269,15 @@ bot.on('text', async (ctx) => {
         return;
       }
       
-      ctx.session.userCars.push({
+      const newCar = {
         id: `car_${Date.now()}`,
-        ...ctx.session.tempCar
-      });
+        make: ctx.session.tempCar?.make || '',
+        model: ctx.session.tempCar?.model || '',
+        year: ctx.session.tempCar?.year || new Date().getFullYear(),
+        vin: ctx.session.tempCar?.vin || ''
+      };
+      
+      ctx.session.userCars.push(newCar);
       
       await ctx.reply('Автомобиль успешно добавлен!');
       ctx.session.state = 'main';
@@ -310,7 +315,7 @@ export async function upsertLive(ctx: MyContext, html: string, kb: any) {
   if (ctx.session.liveMsgId) {
     try {
       await ctx.telegram.editMessageText(
-        ctx.chat.id,
+        ctx.chat?.id || ctx.from?.id,
         ctx.session.liveMsgId,
         undefined,
         html,
@@ -379,7 +384,7 @@ async function showAvailableTimesForDay(ctx: MyContext, dateStr: string) {
   // Remove duplicates and sort
   const uniqueTimes = [...new Set(availableSlots)].sort();
   
-  await upsertLive(ctx, `Доступные времена на ${formatDate(dateStr)}:`, getTimeKeyboard(uniqueTimes));
+  await upsertLive(ctx, `Доступные времена на ${formatDate(dateStr || '')}:`, getTimeKeyboard(uniqueTimes));
 }
 
 // Helper function to show car selection message
@@ -439,7 +444,7 @@ async function showRequestMessage(ctx: MyContext) {
   setTimeout(async () => {
     if (ctx.session.state === 'awaiting_request') {
       try {
-        await ctx.telegram.sendMessage(ctx.chat.id, 'Жду ваш запрос...');
+        await ctx.telegram.sendMessage(ctx.chat?.id || ctx.from?.id, 'Жду ваш запрос...');
       } catch (e) {
         console.error('Error sending reminder:', e);
       }
@@ -456,7 +461,7 @@ async function showConfirmation(ctx: MyContext) {
   
   const slotTime = DateTime.fromISO(ctx.session.selectedTime!, { zone: env.TIMEZONE });
   
-  const confirmationText = `Проверьте данные\nДата: ${formatDate(slotTime.toISODate())}\nВремя: ${slotTime.toFormat('HH:mm')}\nКонтакт: ${ctx.session.contact!.value}\nЗапрос: ${ctx.session.summary || 'Не предоставлен'}`;
+  const confirmationText = `Проверьте данные\nДата: ${formatDate(slotTime.toISODate() || '')}\nВремя: ${slotTime.toFormat('HH:mm')}\nКонтакт: ${ctx.session.contact!.value}\nЗапрос: ${ctx.session.summary || 'Не предоставлен'}`;
   
   await upsertLive(ctx, confirmationText, getConfirmKeyboard());
   ctx.session.state = 'confirm';
@@ -505,8 +510,17 @@ async function confirmBooking(ctx: MyContext) {
   });
   
   // Create booking using the booking logic
+  const userId = ctx.from?.id;
+  const username = ctx.from?.username || null;
+  const chatId = ctx.chat?.id || ctx.from?.id;
+
+  if (!userId) {
+    await ctx.reply('Ошибка: не удалось получить ID пользователя.');
+    return;
+  }
+
   const { success, booking, alternatives } = await import('../logic/booking.js').then(m => 
-    m.createBooking(ctx.session, ctx.from.id, ctx.from.username || null, ctx.chat?.id ?? ctx.from.id)
+    m.createBooking(ctx.session, userId, username, chatId)
   );
   
   if (!success) {
@@ -525,7 +539,7 @@ async function confirmBooking(ctx: MyContext) {
   
   // Send confirmation to user
   const slotTime = DateTime.fromISO(ctx.session.selectedTime!, { zone: env.TIMEZONE });
-  await ctx.reply(`Запись создана\n${formatDate(slotTime.toISODate())}, ${slotTime.toFormat('HH:mm')}\nЧто дальше: мы подтвердим время и пришлём ссылку.`);
+  await ctx.reply(`Запись создана\n${formatDate(slotTime.toISODate() || '')}, ${slotTime.toFormat('HH:mm')}\nЧто дальше: мы подтвердим время и пришлём ссылку.`);
   
   // Update session state
   ctx.session.state = 'main';
@@ -536,8 +550,15 @@ async function confirmBooking(ctx: MyContext) {
 
 // Helper function to show user's bookings
 async function showMyBookings(ctx: MyContext) {
+  const userId = ctx.from?.id;
+  
+  if (!userId) {
+    await ctx.reply('Ошибка: не удалось получить ID пользователя.');
+    return;
+  }
+  
   const activeBookings = await import('../logic/booking.js').then(m => 
-    m.getUserActiveBookings(ctx.from.id)
+    m.getUserActiveBookings(userId)
   );
   
   if (activeBookings.length === 0) {
@@ -549,7 +570,7 @@ async function showMyBookings(ctx: MyContext) {
   const nearestBooking = activeBookings[0];
   const bookingTime = DateTime.fromISO(nearestBooking.slotISO, { zone: env.TIMEZONE });
   
-  const bookingDetails = `Ваша ближайшая запись:\nДата: ${formatDate(bookingTime.toISODate())}\nВремя: ${bookingTime.toFormat('HH:mm')}\nСостояние: ${nearestBooking.state}\nКонтакт: ${nearestBooking.contact.value}\nЗапрос: ${nearestBooking.summary}`;
+  const bookingDetails = `Ваша ближайшая запись:\nДата: ${formatDate(bookingTime.toISODate() || '')}\nВремя: ${bookingTime.toFormat('HH:mm')}\nСостояние: ${nearestBooking.state}\nКонтакт: ${nearestBooking.contact.value}\nЗапрос: ${nearestBooking.summary}`;
   
   await ctx.reply(bookingDetails, { 
     reply_markup: getMyBookingsKeyboard(nearestBooking.id) 
@@ -566,8 +587,15 @@ async function cancelBooking(ctx: MyContext) {
   }
   
   const bookingId = callbackData.split(':')[1];
+  const userId = ctx.from?.id;
+  
+  if (!userId) {
+    await ctx.reply('Ошибка: не удалось получить ID пользователя.');
+    return;
+  }
+
   const result = await import('../logic/booking.js').then(m => 
-    m.cancelBooking(bookingId, ctx.from.id)
+    m.cancelBooking(bookingId, userId)
   );
   
   if (result.success) {
